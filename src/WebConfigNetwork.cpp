@@ -42,14 +42,16 @@ void WebConfigNetwork::WiFiEventHandler(void* arg, esp_event_base_t event_base, 
       }
     case IP_EVENT_STA_LOST_IP:{
       log_e("WIFI STA LOST IP");
-      WiFi.reconnect();
+      // NO: WiFi.reconnect() aquí (bloquea en contexto de evento)
       break;
       }
     case WIFI_EVENT_STA_DISCONNECTED:{
       log_i("WIFI DISCONNECTED ");
-      ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
-      log_i("[ipaddr][%s]", IPAddress(event->ip_info.ip.addr).toString().c_str());
-      log_i("[ipaddr][%s]", WiFi.localIP().toString().c_str());
+      // CORRECTO: usa el tipo del evento de desconexión
+      wifi_event_sta_disconnected_t* event = (wifi_event_sta_disconnected_t*) event_data;
+      log_w("WIFI DISCONNECTED reason=%d", event ? event->reason : -1);
+      // NO accedas a ip_info aquí; no existe en este evento.
+
       if (self->networkObserver) {
           self->networkObserver->onNetworkDisconnected();
       }
@@ -128,7 +130,7 @@ void WebConfigNetwork::loop(void){
 }
 
 void WebConfigNetwork::restart(void){
-
+  
   // WiFi Station:
   #ifdef ESP32
     WiFi.setHostname(hostname.c_str());
@@ -139,9 +141,15 @@ void WebConfigNetwork::restart(void){
     WiFi.mode(WIFI_AP_STA);
   #endif
 
+  #ifdef ESP32
+  WiFi.setSleep(false);
+  // Recomendado: reconexión infinita en background y sin sleep
+  WiFi.persistent(false);
+  WiFi.setAutoReconnect(true);
+  #endif
 
   // Client Wifi config:
-  if (ssid_name!=NULL && ssid_password!=NULL){
+  if (ssid_name.length() > 0 /* password puede ser vacía según tu red */){
     Serial.printf("Connecting to %s...\n",ssid_name.c_str());
 
     // Configure WiFi Event Handlers
@@ -179,7 +187,7 @@ void WebConfigNetwork::restart(void){
   #endif
 
 
-  if (ap_name!=NULL && ap_password!=NULL){
+  if (ap_name.length() > 0){
       Serial.print("Setting soft-AP... ");
       
       if (enable_NAT){
@@ -212,7 +220,7 @@ void WebConfigNetwork::restart(void){
   #endif
 
   // Configure device hostname:
-  if (hostname){
+  if (hostname.length() > 0){
     if (MDNS.begin(hostname.c_str())) Serial.println("mDNS responder started");
     else Serial.println("Error setting up MDNS responder!");
   }

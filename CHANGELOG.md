@@ -1,6 +1,11 @@
 WebConfigServer: Changelog
 ==========================
 
+HEAD
+----
+
+* Fix WiFi disconnect event handling and reconnection on ESP32
+
 v3.2.1 (2025-08-18)
 ------
 
